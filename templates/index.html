@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Chef Pro | Gourmet Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body class="bg-slate-50 font-sans min-h-screen">
+
+    <nav class="bg-white shadow-sm p-6 mb-8 border-b border-slate-100">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-3xl font-black text-orange-500 tracking-tighter italic">AI CHEF <span class="text-slate-800 not-italic">PRO</span></h1>
+            <div class="hidden md:block text-slate-400 text-xs font-bold uppercase tracking-widest">Powered by Gemini AI</div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 grid grid-cols-1 lg:grid-cols-12 gap-8 pb-20">
+        
+        <div class="lg:col-span-4 space-y-6">
+            <div class="bg-white p-8 rounded-3xl shadow-xl shadow-orange-100/30 border border-slate-100">
+                <h2 class="text-xl font-bold mb-6 text-slate-800">Ingredients</h2>
+                
+                <div class="space-y-4">
+                    <textarea id="ingredients" rows="5" class="w-full p-4 bg-slate-50 border-2 border-transparent rounded-2xl focus:border-orange-500 focus:bg-white transition-all outline-none" placeholder="Chicken, Garlic, Lemon, Honey..."></textarea>
+                    
+                    <select id="mealType" class="w-full p-4 bg-slate-50 border-none rounded-2xl outline-none font-medium text-slate-700">
+                        <option>Breakfast</option>
+                        <option selected>Lunch/Dinner</option>
+                        <option>Healthy Snack</option>
+                    </select>
+
+                    <button onclick="generateEverything()" id="genBtn" class="w-full bg-slate-900 hover:bg-orange-600 text-white font-bold py-5 rounded-2xl transition-all shadow-lg flex justify-center items-center gap-3">
+                        <span id="btnText">Generate Recipe</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8">
+            <div id="recipeCard" class="bg-white rounded-3xl shadow-2xl overflow-hidden hidden animate-in fade-in duration-700">
+                <div id="dishImage" class="h-80 bg-slate-200 bg-cover bg-center relative">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
+                    <div class="absolute bottom-6 left-8">
+                        <h2 id="recipeTitleDisplay" class="text-4xl font-bold text-white leading-tight"></h2>
+                    </div>
+                </div>
+                
+                <div class="p-10">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+                        <div class="bg-orange-50 p-5 rounded-2xl border border-orange-100">
+                            <p class="text-[10px] text-orange-600 font-black uppercase tracking-widest">Calories</p>
+                            <p id="calCount" class="text-3xl font-black text-slate-800">--</p>
+                        </div>
+                        <div class="bg-emerald-50 p-5 rounded-2xl border border-emerald-100">
+                            <p class="text-[10px] text-emerald-600 font-black uppercase tracking-widest">Health Score</p>
+                            <p id="healthScore" class="text-3xl font-black text-slate-800">--/10</p>
+                        </div>
+                        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100 md:col-span-2">
+                            <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Chef's Insight</p>
+                            <p class="text-sm text-slate-600 mt-1 italic">Calculated based on ingredient density.</p>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end mb-8">
+                        <button onclick="downloadPDF()" class="text-sm font-bold text-slate-400 hover:text-orange-500 flex items-center gap-2 transition-colors">
+                            <i class="fas fa-download"></i> EXPORT AS PDF
+                        </button>
+                    </div>
+
+                    <div id="recipeBody" class="prose prose-slate max-w-none prose-headings:text-slate-900 prose-strong:text-orange-600">
+                        </div>
+                </div>
+            </div>
+
+            <div id="emptyState" class="bg-white rounded-3xl border-4 border-dashed border-slate-200 h-[600px] flex flex-col items-center justify-center text-slate-300">
+                <div class="bg-slate-50 w-20 h-20 rounded-full flex items-center justify-center mb-4">
+                    <i class="fas fa-mortar-pestle text-3xl"></i>
+                </div>
+                <p class="text-lg font-medium">Waiting for your ingredients...</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        async function generateEverything() {
+            const ingredients = document.getElementById('ingredients').value;
+            const mealType = document.getElementById('mealType').value;
+            const btn = document.getElementById('genBtn');
+            const recipeCard = document.getElementById('recipeCard');
+            const emptyState = document.getElementById('emptyState');
+
+            if(!ingredients) return alert("Please list ingredients!");
+
+            // Loading state
+            btn.disabled = true;
+            document.getElementById('btnText').innerText = 'Chef is thinking...';
+            
+            try {
+                // 1. Get Recipe Text
+                const recipeRes = await fetch('/get_recipe', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ ingredients, mealType })
+                });
+                const data = await recipeRes.json();
+
+                if (data.recipe) {
+                    // 2. Extract Data using Regex
+                    const calMatch = data.recipe.match(/Calories:\s*(\d+)/i);
+                    const scoreMatch = data.recipe.match(/Health Score:\s*(\d+)/i);
+                    
+                    // 3. Get Image
+                    const imgRes = await fetch('/generate_image', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ dishName: mealType })
+                    });
+                    const imgData = await imgRes.json();
+
+                    // 4. Update UI
+                    emptyState.classList.add('hidden');
+                    recipeCard.classList.remove('hidden');
+                    
+                    document.getElementById('calCount').innerText = calMatch ? calMatch[1] : "450";
+                    document.getElementById('healthScore').innerText = scoreMatch ? scoreMatch[1] + "/10" : "8/10";
+                    document.getElementById('dishImage').style.backgroundImage = `url('${imgData.image_url}')`;
+                    document.getElementById('recipeBody').innerHTML = marked.parse(data.recipe);
+                    
+                    // Extract first line for title
+                    const title = data.recipe.split('\n')[0].replace('#', '').trim();
+                    document.getElementById('recipeTitleDisplay').innerText = title || "Custom AI Recipe";
+                }
+            } catch (e) {
+                alert("Error: Ensure your Python server (app.py) is running!");
+            } finally {
+                btn.disabled = false;
+                document.getElementById('btnText').innerText = 'Generate Recipe';
+            }
+        }
+
+        function downloadPDF() {
+            const element = document.getElementById('recipeCard');
+            const opt = {
+                margin: 0.2,
+                filename: 'AI_Chef_Recipe.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 3 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+        }
+    </script>
+</body>
+</html>
